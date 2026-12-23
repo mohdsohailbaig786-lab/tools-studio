@@ -1,0 +1,43 @@
+name: Tool production
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 */6 * * *'
+concurrency:
+  group: tool-production
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Research and build a browser tool
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python3 factory.py
+      - name: Commit tool and homepage
+        run: |
+          git add index.html tools
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Build a new browser tool'
+          git push origin HEAD:main
+          mkdir site
+          cp -r index.html tools site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
