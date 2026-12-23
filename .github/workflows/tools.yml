@@ -3,9 +3,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '47 */6 * * *'
+
   push:
     branches: [main]
-    paths: [index.html, 'tools/**', .github/workflows/tools.yml]
+    paths: [index.html, 'tools/**', manifest.webmanifest, sw.js, app-icon.svg, .github/workflows/tools.yml]
 concurrency:
   group: tool-production
   cancel-in-progress: false
@@ -35,7 +36,7 @@ jobs:
       - name: Prepare Pages artifact
         run: |
           mkdir site
-          cp -r index.html tools site/
+          cp -r index.html tools manifest.webmanifest sw.js app-icon.svg site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -48,3 +49,4 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+
