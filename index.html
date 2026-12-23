@@ -62,4 +62,60 @@ const extra=[
 ];
 
 const samples=new Map(extra.map(([name,input])=>[name,input]));for(const [name,,,run] of extra){if(Object.hasOwn(tools,name))throw Error('Duplicate tool name');tools[name]=run;}
+
+
+const bands=s=>L(s.trim()).filter(x=>x.trim()), onlyInt=s=>{if(!/^[+-]?\d+$/.test(s.trim()))throw Error('Enter a whole number');return BigInt(s.trim())}, bounded=(s,max)=>{const x=onlyInt(s);if(x<0n||x>BigInt(max))throw Error('Enter a whole number from 0 to '+max);return Number(x)}, csvParse=s=>{const out=[],row=[];let field='',state=0;const end=()=>{row.push(field);field='';state=0},line=()=>{end();out.push(row.splice(0))};for(let i=0;i<s.length;i++){const c=s[i];if(state===2){if(c==='"'){if(s[i+1]==='"'){field+='"';i++}else state=3}else field+=c;continue}if(c===','){end();continue}if(c==='\n'||c==='\r'){if(c==='\r'&&s[i+1]==='\n')i++;line();continue}if(c==='"'&&!state){state=2;continue}if(c==='"'||state===3)throw Error('Invalid CSV quoting');state=1;field+=c}if(state===2)throw Error('Unclosed CSV quote');if(row.length||field||state)line();return out}, between=s=>{const a=W(s);if(a.length!==2)throw Error('Enter two YYYY-MM-DD dates');return a.map(dateMs)}, dateParts=x=>new Date(x), chartBar=n=>'█'.repeat(n), textPair=s=>{const i=s.indexOf('\n');if(i<0)throw Error('Enter the first value on line 1 and the second on following lines');return [s.slice(0,i).replace(/\r$/,''),s.slice(i+1)]};
+const third=[
+['Sample Variance','2 4',2,s=>{const a=nums(s);if(a.length<2)throw Error('Enter at least two numbers');const m=sum(a)/a.length;return fmt(sum(a.map(x=>(x-m)**2))/(a.length-1))}],
+['Geometric Mean','1 4 16',4,s=>{const a=nums(s);if(a.some(x=>x<=0))throw Error('Enter positive numbers');return fmt(Math.exp(sum(a.map(Math.log))/a.length))}],
+['Root Mean Square','3 4',3.53553390593,s=>{const a=nums(s);return fmt(Math.hypot(...a)/Math.sqrt(a.length))}],
+['Dot Product','1 2\n3 4',11,s=>{const a=bands(s).map(nums);if(a.length!==2||a[0].length!==a[1].length)throw Error('Enter two lines of equal-length vectors');return fmt(sum(a[0].map((x,i)=>x*a[1][i])))}],
+['Factorial','6','720',s=>{let f=1n;const n=BigInt(bounded(s,1000));for(let i=2n;i<=n;i++)f*=i;return String(f)}],
+['Binomial Coefficient','5 2','10',s=>{const a=W(s);if(a.length!==2)throw Error('Enter n and k');const n=bounded(a[0],1000);let k=bounded(a[1],n),r=1n;k=Math.min(k,n-k);for(let i=1;i<=k;i++)r=r*BigInt(n-i+1)/BigInt(i);return String(r)}],
+['Fibonacci Sequence','6','0, 1, 1, 2, 3, 5',s=>{let a=0n,b=1n;return Array.from({length:bounded(s,500)},()=>{const x=a;[a,b]=[b,a+b];return x}).join(', ')}],
+['Fraction Simplifier','-12/-18','2/3',s=>{const p=s.split('/');if(p.length!==2)throw Error('Use numerator/denominator');let [a,b]=p.map(onlyInt);if(!b)throw Error('Denominator cannot be zero');if(b<0n){a=-a;b=-b}const d=gcd(a<0n?-a:a,b);return (a/d)+'/'+(b/d)}],
+['Mixed Number to Improper Fraction','2 1/3','7/3',s=>{const m=/^(-?)(\d+)\s+(\d+)\/(\d+)$/.exec(s.trim());if(!m)throw Error('Use a mixed number such as 2 1/3');const [w,n,d]=m.slice(2).map(BigInt);if(!d||n>=d)throw Error('Use a proper fractional part');const a=(m[1]?-1n:1n)*(w*d+n),g=gcd(a<0n?-a:a,d);return (a/g)+'/'+(d/g)}],
+['Scientific Notation','1250','1.25e+3',s=>N(s).toExponential()],
+['Radians to Degrees','3.141592653589793',180,s=>fmt(N(s)*180/Math.PI)],
+['Degrees to Radians','180',3.14159265359,s=>fmt(N(s)*Math.PI/180)],
+['Triangle Area from Three Sides','3 4 5',6,s=>{const [a,b,c]=tri(s).sort((x,y)=>x-y);if(a<=0||a+b<=c)throw Error('Enter valid triangle sides');const h=(a+b+c)/2;return fmt(Math.sqrt(h*(h-a)*(h-b)*(h-c)))}],
+['Cylinder Volume','2 3',37.6991118431,s=>{const [r,h]=pair(s).map(positive);return fmt(Math.PI*r*r*h)}],
+['Rectangle Diagonal','6 8',10,s=>fmt(Math.hypot(...pair(s).map(positive)))],
+['Coordinate Midpoint','0 2\n4 8','2, 5',s=>{const a=bands(s).map(pair);if(a.length!==2)throw Error('Enter two points on separate lines');return a[0].map((x,i)=>fmt(x/2+a[1][i]/2)).join(', ')}],
+['Meters per Second to km/h','10',36,s=>fmt(N(s)*3.6)],
+['Miles per Hour to km/h','50',80.4672,s=>fmt(N(s)*1.609344)],
+['Square Meters to Square Feet','1',10.7639104167,s=>fmt(positive(N(s))/(.3048**2))],
+['Acres to Hectares','1',0.40468564224,s=>fmt(positive(N(s))*.40468564224)],
+['Fluid Ounces to Milliliters (US)','8',236.5882365,s=>fmt(positive(N(s))*29.5735295625)],
+['Liters to US Cups','1',4.22675283773,s=>fmt(positive(N(s))/.2365882365)],
+['Celsius to Kelvin','0',273.15,s=>{const k=N(s)+273.15;if(k<0)throw Error('Below absolute zero');return fmt(k)}],
+['Kilopascals to PSI','101.325',14.6959487755,s=>fmt(N(s)/6.894757293168)],
+['Bytes to Human-Readable IEC','1536','1.5 KiB',s=>{let v=positive(N(s)),i=0;const u=['B','KiB','MiB','GiB','TiB','PiB','EiB','ZiB','YiB'];while(v>=1024&&i<u.length-1){v/=1024;i++}return fmt(v)+' '+u[i]}],
+['Weekday Count Between Dates','2026-12-21 2026-12-28',5,s=>{const [a,b]=between(s);if(b<a)throw Error('End must not precede start');const n=(b-a)/day;let c=Math.floor(n/7)*5;for(let i=0;i<n%7;i++){const w=dateParts(a+i*day).getUTCDay();if(w>0&&w<6)c++}return c}],
+['Day of Year','2024-03-01',61,s=>{const x=s.trim(),t=dateMs(x);return (t-dateMs(x.slice(0,4)+'-01-01'))/day+1}],
+['Quarter of Year','2026-12-23','Q4',s=>'Q'+(Math.floor(dateParts(dateMs(s.trim())).getUTCMonth()/3)+1)],
+['Month-End Date','2024-02-10','2024-02-29',s=>{const d=dateParts(dateMs(s.trim()));d.setUTCMonth(d.getUTCMonth()+1,0);return iso(+d)}],
+['Calendar Age in Completed Years','2000-02-29 2025-02-28',24,s=>{const [a,b]=between(s);if(b<a)throw Error('Reference date must not precede birthdate');const x=iso(a),y=iso(b);return Number(y.slice(0,4))-Number(x.slice(0,4))-(y.slice(5)<x.slice(5)?1:0)}],
+['Unix Milliseconds to UTC','1234','1970-01-01T00:00:01.234Z',s=>new Date(N(s)).toISOString()],
+['CSV to JSON Records','name,city\n"Doe, Jane",Pune','[\n  {\n    "name": "Doe, Jane",\n    "city": "Pune"\n  }\n]',s=>{const [h,...r]=csvParse(s.replace(/^\uFEFF/,''));if(!h||h.some(x=>!x)||new Set(h).size!==h.length||r.some(x=>x.length!==h.length))throw Error('Use unique nonempty headers and matching row widths');return JSON.stringify(r.map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]]))),null,2)}],
+['JSON Records to CSV','[{"a":1},{"a":2}]','"a"\n"1"\n"2"',s=>{const a=JSON.parse(s);if(!Array.isArray(a)||a.some(x=>!x||typeof x!=='object'||Array.isArray(x)))throw Error('Enter a JSON array of objects');if(!a.length)return '';const k=[...new Set(a.flatMap(Object.keys))];if(!k.length)return '';const val=(x,h)=>Object.hasOwn(x,h)&&x[h]!=null?(typeof x[h]==='object'?JSON.stringify(x[h]):String(x[h])):'';return [k,...a.map(x=>k.map(h=>val(x,h)))].map(r=>r.map(csvEscape).join(',')).join('\n')}],
+['CSV Record Count','name\n"Jane\nDoe"\nBob',2,s=>Math.max(0,csvParse(s).length-1)],
+['CSV Header Extractor','a,"b,c"\n1,2','a\nb,c',s=>(csvParse(s)[0]||[]).join('\n')],
+['Query String to JSON','a=1&a=2&b=hello+world','{\n  "a": [\n    "1",\n    "2"\n  ],\n  "b": [\n    "hello world"\n  ]\n}',s=>{const m=new Map;for(const [k,v] of new URLSearchParams(s.trim())){if(!m.has(k))m.set(k,[]);m.get(k).push(v)}return JSON.stringify(Object.fromEntries(m),null,2)}],
+['JSON to Query String','{"a":[1,2],"b":"hello world"}','a=1&a=2&b=hello+world',s=>{const a=JSON.parse(s);if(!a||typeof a!=='object'||Array.isArray(a))throw Error('Enter a JSON object');const p=new URLSearchParams;for(const [k,x] of Object.entries(a))for(const v of Array.isArray(x)?x:[x]){if(v!==null&&typeof v==='object')throw Error('Use scalar values or arrays of scalars');p.append(k,v===null?'':String(v))}return p.toString()}],
+['Markdown Table from TSV','A\tB\nx\ty','| A | B |\n| --- | --- |\n| x | y |',s=>{if(!s)return '';const a=L(s.replace(/(?:\r\n|\r|\n)$/,'')).map(x=>x.split('\t')),n=a[0].length;if(a.some(r=>r.length!==n))throw Error('Use the same number of columns in each row');const row=r=>'| '+r.map(x=>x.replace(/\|/g,'\\|')).join(' | ')+' |';return [row(a[0]),row(Array(n).fill('---')),...a.slice(1).map(row)].join('\n')}],
+['Checklist Progress','- [x] Done\n- [ ] Later','1 of 2 checked (50%)',s=>{const a=L(s).map(x=>/^\s*[-*+]\s+\[([xX ])\]\s+/.exec(x)).filter(Boolean),n=a.filter(x=>x[1]!==' ').length;return a.length?n+' of '+a.length+' checked ('+Math.round(n/a.length*100)+'%)':'No checklist items found'}],
+['Extract Markdown Headings','# First\nBody\n## Second','First\nSecond',s=>{let fence='';const out=[];for(const l of L(s)){const f=/^ {0,3}({3,}|~{3,})(.*)$/.exec(l);if(f){if(!fence)fence=f[1];else if(f[1][0]===fence[0]&&f[1].length>=fence.length&&!f[2].trim())fence='';continue}if(fence)continue;const m=/^ {0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/.exec(l);if(m)out.push(m[1].trim())}return out.join('\n')}],
+['Literal Find and Replace','cat\ndog\ncat catalog','dog dogalog',s=>{const [from,rest]=textPair(s),[to,data]=textPair(rest);if(!from)throw Error('Search term cannot be empty');return data.split(from).join(to)}],
+['Lines Containing Text','red\nred pen\nblue pen\nred book','red pen\nred book',s=>{const [q,data]=textPair(s);if(!q)throw Error('Enter a search term on the first line');return L(data).filter(x=>x.includes(q)).join('\n')}],
+['Remove Lines Matching Text','red\nred pen\nblue pen','blue pen',s=>{const [q,data]=textPair(s);if(!q)throw Error('Enter a search term on the first line');return L(data).filter(x=>!x.includes(q)).join('\n')}],
+['Paragraph Count','First line\nsecond line\n\nNext paragraph',2,s=>s.trim()?s.trim().split(/(?:\r\n|\r|\n)(?:[^\S\r\n]*(?:\r\n|\r|\n))+/).length:0],
+['Plain-Text Word Wrap','7\nred blue green','red\nblue\ngreen',s=>{const [w,data]=textPair(s),n=bounded(w,500);if(n<1)throw Error('Width must be at least one');return L(data).map(l=>{const out=[];let r='';for(const x of W(l)){if(r&&[...r+' '+x].length>n){out.push(r);r=''}r+=(r?' ':'')+x}if(r)out.push(r);return out.join('\n')}).join('\n')}],
+['Initials Maker','Ada Lovelace','AL',s=>(s.match(/[\p{L}\p{N}]+/gu)||[]).map(w=>[...w][0].toUpperCase()).join('')],
+['Duplicate Line Report','a\nb\na\na','3 × a',s=>{const m=new Map;for(const l of L(s))m.set(l,(m.get(l)||0)+1);return [...m].filter(x=>x[1]>1).map(([l,n])=>n+' × '+l).join('\n')}],
+['Line Intersection','a\nb\n---\nb\nc','b',s=>{const a=L(s),i=a.indexOf('---');if(i<0)throw Error('Separate the two lists with a line containing ---');const b=new Set(a.slice(i+1).filter(Boolean));return [...new Set(a.slice(0,i))].filter(x=>b.has(x)).join('\n')}],
+['RGB Blend Midpoint','255 0 0\n0 0 255','128, 0, 128',s=>{const a=bands(s).map(tri);if(a.length!==2||a.flat().some(x=>!Number.isInteger(x)||x<0||x>255))throw Error('Enter two RGB triples, one per line');return a[0].map((x,i)=>Math.round((x+a[1][i])/2)).join(', ')}],
+['Text Bar Chart','Apples,2\nPears,4','Apples ██ (2)\nPears ████ (4)',s=>{const a=csvParse(s).map(([k,v,...rest])=>{if(!k||v===undefined||rest.length)throw Error('Use one label and one value per CSV row');return [k,positive(N(v))]});let m=0;for(const [,n] of a)m=Math.max(m,n);return a.map(([k,n])=>k+' '+chartBar(m?Math.round(n*Math.min(1,24/m)):0)+' ('+n+')').join('\n')}]
+];
+for(const [name,input,,run] of third){if(Object.hasOwn(tools,name))throw Error('Duplicate tool name');tools[name]=run;samples.set(name,input);}
 const q=id=>document.getElementById(id);let active;for(const name of Object.keys(tools)){const a=document.createElement('a');a.href='#tool-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-');a.textContent=name;q('catalog').append(a);a.onclick=()=>select(name)}function select(name){active=name;q('tool-name').textContent=name;q('tool-result').value='';const example=samples.get(name);q('tool-example').textContent=example===undefined?'':'Example input:\n'+example;q('utility').scrollIntoView()}function route(){const a=[...q('catalog').children].find(a=>a.hash===location.hash);if(a)select(a.textContent)}addEventListener('hashchange',route);route();if(!active){active=Object.keys(tools)[0];q('tool-name').textContent=active}q('tool-run').onclick=()=>{try{q('tool-result').value=tools[active](q('tool-input').value)}catch(e){q('tool-result').value='Error: '+e.message}};</script></html>
