@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '47 */6 * * *'
+  push:
+    branches: [main]
+    paths: [index.html, 'tools/**', .github/workflows/tools.yml]
 concurrency:
   group: tool-production
   cancel-in-progress: false
@@ -18,15 +21,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Research and build a browser tool
+      - name: Research and build browser tools
+        if: github.event_name != 'push'
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: python3 factory.py
-      - name: Commit tool and homepage
+      - name: Commit tools and catalog
+        if: github.event_name != 'push'
         run: |
           git add index.html tools
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Build a new browser tool'
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Build new browser tools'
           git push origin HEAD:main
+      - name: Prepare Pages artifact
+        run: |
           mkdir site
           cp -r index.html tools site/
       - uses: actions/upload-pages-artifact@v3
