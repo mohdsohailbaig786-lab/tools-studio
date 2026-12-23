@@ -1,0 +1,33 @@
+name: Clean old Pages artifacts
+on:
+  schedule:
+    - cron: '43 3 * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+concurrency: pages-artifact-cleaner
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Remove superseded temporary Pages bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          recent=$(gh api "$repo/actions/workflows/tools.yml/runs?branch=main&status=success&per_page=2" --jq '[.workflow_runs[].id]')
+          if [ "$(jq length <<< "$recent")" -lt 2 ]; then echo 'Too few successful deployments; nothing removed'; exit 0; fi
+          cutoff=$(date -u -d '60 minutes ago' +%FT%TZ)
+          gh api --paginate "$repo/actions/workflows/tools.yml/runs?branch=main&status=completed&per_page=100" --jq '.workflow_runs[].id' > "$RUNNER_TEMP/completed-pages"
+          gh api --paginate "$repo/actions/artifacts?name=github-pages&per_page=100" --jq '.artifacts[] | [.id,.workflow_run.id,.created_at,.size_in_bytes,.name] | @tsv' > "$RUNNER_TEMP/pages-bundles"
+          count=0; bytes=0
+          while IFS=$'\t' read -r id run created size name; do
+            [[ "$name" == github-pages && "$created" < "$cutoff" ]] || continue
+            grep -Fxq "$run" "$RUNNER_TEMP/completed-pages" || continue
+            if jq -e --argjson run "$run" 'index($run) != null' <<< "$recent" >/dev/null; then continue; fi
+            gh api --method DELETE "$repo/actions/artifacts/$id" --silent
+            count=$((count + 1)); bytes=$((bytes + size))
+          done < "$RUNNER_TEMP/pages-bundles"
+          echo "Removed $count superseded Pages artifacts ($bytes bytes)." | tee -a "$GITHUB_STEP_SUMMARY"
